@@ -27,6 +27,12 @@ def test_pipeline_beats_zero_baseline(tmp_path: Path):
     assert report["holdout_mae"] < 0.95 * report["holdout_zero_baseline_mae"]
     assert len(report["fold_maes"]) == 3
 
+    # holdout hygiene: iteration-count selection must never see holdout dates,
+    # so every CV validation block ends before the embargoed holdout period
+    max_cv_val_date = max(hi for _, hi in report["cv_val_date_ranges"])
+    holdout_start = report["holdout_val_date_range"][0]
+    assert max_cv_val_date < holdout_start - report["embargo"]
+
     out = tmp_path / "models"
     assert (out / "model.txt").exists()
     assert json.loads((out / "features.json").read_text()) == FEATURES

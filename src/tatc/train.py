@@ -99,12 +99,18 @@ def run(
     dates = df["date_id"].unique().sort().to_numpy()
     print(f"loaded {df.height:,} rows, {len(dates)} dates, {len(FEATURES)} features")
 
-    # Purged walk-forward CV: measures generalization and picks the iteration count.
+    # Carve out the final chronological holdout (~400/81 pattern) first so that
+    # nothing below — including the iteration-count selection — sees its dates.
+    ho = holdout_split(dates, embargo=embargo)
+
+    # Purged walk-forward CV over pre-holdout dates only: measures generalization
+    # and picks the iteration count without touching the holdout period.
+    folds = walk_forward_splits(
+        ho.train_dates, n_folds=n_folds, val_size=val_size, embargo=embargo
+    )
     fold_maes: list[float] = []
     best_iters: list[int] = []
-    for i, fold in enumerate(
-        walk_forward_splits(dates, n_folds=n_folds, val_size=val_size, embargo=embargo)
-    ):
+    for i, fold in enumerate(folds):
         train_df, val_df = split_frame(df, fold)
         booster, fold_mae = fit_fold(
             train_df, val_df, params, num_boost_round, early_stopping_rounds
@@ -120,9 +126,8 @@ def run(
     n_rounds = int(np.mean(best_iters))
     print(f"cv mae: {cv_mean:.4f} +/- {cv_std:.4f} (n_rounds={n_rounds})")
 
-    # Final chronological holdout (~400/81 pattern): train without peeking,
-    # using the CV-selected iteration count instead of early stopping.
-    ho = holdout_split(dates, embargo=embargo)
+    # Holdout evaluation: train without peeking, using the CV-selected
+    # iteration count instead of early stopping.
     ho_train, ho_val = split_frame(df, ho)
     x_tr, y_tr = to_xy(ho_train)
     x_ho, y_ho = to_xy(ho_val)
@@ -163,6 +168,11 @@ def run(
         "fold_maes": fold_maes,
         "cv_mae_mean": cv_mean,
         "cv_mae_std": cv_std,
+        "cv_val_date_ranges": [
+            [int(f.val_dates[0]), int(f.val_dates[-1])] for f in folds
+        ],
+        "holdout_val_date_range": [int(ho.val_dates[0]), int(ho.val_dates[-1])],
+        "embargo": embargo,
         "n_rounds": n_rounds,
         "holdout_mae": holdout_mae,
         "holdout_zero_baseline_mae": zero_mae,
