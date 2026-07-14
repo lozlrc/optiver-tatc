@@ -52,16 +52,19 @@ tests/          leakage, CV, schema, inference-parity, and e2e tests
   within its group — enforced by tests, not by convention.
 - **Validation:** purged walk-forward CV over `date_id` (expanding train
   window, 3-day embargo, tail validation blocks), plus a final chronological
-  holdout mirroring the competition's ~400/81-day split. No shuffled CV
-  anywhere.
+  holdout mirroring the competition's ~400/81-day split. The holdout is carved
+  out first and the CV folds run only over the dates before it, so nothing —
+  including iteration-count selection — ever sees the holdout period. No
+  shuffled CV anywhere.
 - **Model:** single LightGBM, MAE objective, early stopping on the purged
   folds; the CV-selected iteration count is reused for the holdout evaluation
   and the final refit on all dates.
 - **Inference:** the Kaggle API serves one `(date_id, seconds_in_bucket)` batch
-  at a time. The notebook caches the raw day-so-far rows and recomputes
-  features with a pandas mirror of the polars pipeline;
-  `tests/test_inference_parity.py` keeps the two implementations exactly in
-  sync by streaming a synthetic day through the mirror bucket-by-bucket.
+  at a time. The notebook downcasts each served batch to the float32 training
+  schema, caches the raw day-so-far rows, and recomputes features with a pandas
+  mirror of the polars pipeline; `tests/test_inference_parity.py` keeps the two
+  implementations in sync by streaming a synthetic day through the mirror
+  bucket-by-bucket and comparing at float32 precision.
 
 ## Synthetic data
 
@@ -75,15 +78,15 @@ development and testing — none of the numbers below transfer to the real data.
 
 ## Status
 
-- [x] Pipeline, tests (14 passing), and Kaggle submission template
+- [x] Pipeline, tests (15 passing), and Kaggle submission template
 - [x] End-to-end run on synthetic data (60 dates x 50 stocks, 165,000 rows):
 
   | metric | value |
   |---|---|
-  | purged CV MAE (4 folds) | 18.08 +/- 0.84 |
-  | holdout MAE (10 dates) | 18.39 |
+  | purged CV MAE (4 folds, pre-holdout dates only) | 17.70 +/- 0.88 |
+  | holdout MAE (10 dates) | 18.38 |
   | zero-prediction baseline | 22.99 |
-  | improvement over baseline | 20.0% |
+  | improvement over baseline | 20.1% |
 
   Feature importance is dominated by the signed-imbalance features, i.e. the
   model recovers exactly the planted signal. These numbers validate the
