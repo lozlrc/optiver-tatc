@@ -1,0 +1,37 @@
+[project]
+name = "optiver-tatc"
+version = "0.1.0"
+description = "Late-submission project for the Kaggle 'Optiver - Trading at the Close' competition"
+readme = "README.md"
+authors = [
+    { name = "lozlrc", email = "tchai2006@g.ucla.edu" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "polars>=1.0",
+    "numpy>=1.26",
+    "lightgbm>=4.3",
+    "scikit-learn>=1.4",
+    "pyarrow>=15.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pandas>=2.0",
+    "kaggle>=1.6",
+]
+
+[project.scripts]
+tatc-train = "tatc.train:main"
+tatc-make-synthetic = "tatc.synthetic:main"
+
+[build-system]
+requires = ["uv_build>=0.10.0,<0.11.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "tatc"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
