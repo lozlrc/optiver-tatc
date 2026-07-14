@@ -6,14 +6,23 @@ the ones that need a Kaggle account and therefore cannot be automated here.
 ## 1. API credentials
 
 1. Log in at kaggle.com, open **Settings** (avatar menu).
-2. Under **API**, click **Create New Token** — this downloads `kaggle.json`.
-3. Install it:
+2. Under **API**, click **Create New Token**. Kaggle shows a `KGAT_...` token
+   **once** and you cannot view it again, so copy it immediately (regenerate a
+   fresh one if you lose it or it leaks).
+3. Save it where the CLI reads it automatically (this file lives in `~/.kaggle/`,
+   outside the repo — never commit it):
 
    ```sh
    mkdir -p ~/.kaggle
-   mv ~/Downloads/kaggle.json ~/.kaggle/kaggle.json
-   chmod 600 ~/.kaggle/kaggle.json
+   echo 'KGAT_your_token_here' > ~/.kaggle/access_token
+   chmod 600 ~/.kaggle/access_token
    ```
+
+   Or, instead of the file, `export KAGGLE_API_TOKEN=KGAT_...` in your shell.
+4. Verify: `uv run kaggle competitions list` should print a table, not an auth error.
+
+   > Older Kaggle docs describe a `kaggle.json` username/key file; the CLI still
+   > accepts it, but the current token format above is preferred.
 
 ## 2. Accept the competition rules
 

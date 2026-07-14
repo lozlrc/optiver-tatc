@@ -5,9 +5,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-if [[ ! -f "$HOME/.kaggle/kaggle.json" ]]; then
-    echo "error: ~/.kaggle/kaggle.json not found." >&2
-    echo "Create an API token first -- steps are in KAGGLE_HANDOFF.md (section 1)." >&2
+if [[ -z "${KAGGLE_API_TOKEN:-}" && ! -f "$HOME/.kaggle/access_token" && ! -f "$HOME/.kaggle/kaggle.json" ]]; then
+    echo "error: no Kaggle API credentials found." >&2
+    echo "Set KAGGLE_API_TOKEN, or save your token to ~/.kaggle/access_token." >&2
+    echo "Steps are in KAGGLE_HANDOFF.md (section 1)." >&2
     exit 1
 fi
 
