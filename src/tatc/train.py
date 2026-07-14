@@ -25,16 +25,20 @@ from tatc.data import load_train
 from tatc.features import FEATURES, build_features
 from tatc.metrics import mae, zero_baseline_mae
 
+# Tuned on the purged pre-holdout folds (small grid over learning_rate,
+# num_leaves, min_data_in_leaf, feature_fraction, lambda_l1/l2). The folds turned
+# out nearly insensitive to these knobs -- every config landed within ~0.003 CV
+# MAE of the others -- so this is the marginal CV winner, not a large lever.
 DEFAULT_PARAMS: dict = {
     "objective": "mae",
-    "learning_rate": 0.05,
-    "num_leaves": 63,
-    "min_data_in_leaf": 100,
-    "feature_fraction": 0.8,
+    "learning_rate": 0.02,
+    "num_leaves": 127,
+    "min_data_in_leaf": 300,
+    "feature_fraction": 0.7,
     "bagging_fraction": 0.8,
     "bagging_freq": 1,
-    "lambda_l1": 0.1,
-    "lambda_l2": 1.0,
+    "lambda_l1": 0.5,
+    "lambda_l2": 1.5,
     "verbosity": -1,
     "seed": 42,
 }

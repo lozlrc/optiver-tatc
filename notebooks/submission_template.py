@@ -77,9 +77,12 @@ def build_features_pd(day: pd.DataFrame) -> pd.DataFrame:
         drop=True
     )
 
+    mid = (df["ask_price"] + df["bid_price"]) / 2
+    book = df["bid_size"] + df["ask_size"]
+
     df["log_imbalance_size"] = np.log1p(df["imbalance_size"])
     df["log_matched_size"] = np.log1p(df["matched_size"])
-    df["log_book_size"] = np.log1p(df["bid_size"] + df["ask_size"])
+    df["log_book_size"] = np.log1p(book)
     df["imb_ratio"] = df["imbalance_size"] / (df["matched_size"] + EPS)
     df["signed_imb_ratio"] = (
         df["imbalance_size"] * df["imbalance_buy_sell_flag"] / (df["matched_size"] + EPS)
@@ -88,20 +91,36 @@ def build_features_pd(day: pd.DataFrame) -> pd.DataFrame:
         df["imbalance_size"] + df["matched_size"] + EPS
     )
     df["spread"] = df["ask_price"] - df["bid_price"]
-    df["size_imb"] = (df["bid_size"] - df["ask_size"]) / (
-        df["bid_size"] + df["ask_size"] + EPS
-    )
-    df["wap_mid_diff"] = df["wap"] - (df["ask_price"] + df["bid_price"]) / 2
+    df["size_imb"] = (df["bid_size"] - df["ask_size"]) / (book + EPS)
+    df["wap_mid_diff"] = df["wap"] - mid
     df["ref_wap_diff"] = df["reference_price"] - df["wap"]
     df["far_near_spread"] = df["far_price"] - df["near_price"]
     df["near_ref_diff"] = df["near_price"] - df["reference_price"]
 
+    # v2 microstructure
+    df["rel_spread"] = (df["ask_price"] - df["bid_price"]) / (mid + EPS)
+    df["ref_mid_diff"] = df["reference_price"] - mid
+    df["near_wap_diff"] = df["near_price"] - df["wap"]
+    df["far_wap_diff"] = df["far_price"] - df["wap"]
+    df["imb_depth_ratio"] = df["imbalance_size"] / (book + EPS)
+    df["matched_depth_ratio"] = df["matched_size"] / (book + EPS)
+    df["book_pressure"] = (df["wap"] - df["bid_price"]) / (
+        df["ask_price"] - df["bid_price"] + EPS
+    )
+    df["micro_price_diff"] = (
+        df["bid_price"] * df["ask_size"] + df["ask_price"] * df["bid_size"]
+    ) / (book + EPS) - df["wap"]
+
     g = df.groupby("stock_id", sort=False)
     df["wap_ret_1"] = df["wap"] / g["wap"].shift(1) - 1
     df["wap_ret_3"] = df["wap"] / g["wap"].shift(3) - 1
+    df["wap_ret_6"] = df["wap"] / g["wap"].shift(6) - 1
+    df["cum_wap_ret"] = df["wap"] / g["wap"].transform("first") - 1
     df["signed_imb_ratio_lag1"] = g["signed_imb_ratio"].shift(1)
     df["signed_imb_ratio_d1"] = df["signed_imb_ratio"] - df["signed_imb_ratio_lag1"]
+    df["log_imbalance_size_d1"] = df["log_imbalance_size"] - g["log_imbalance_size"].shift(1)
     df["matched_size_chg"] = df["matched_size"] / (g["matched_size"].shift(1) + EPS) - 1
+    df["signed_imb_x_time"] = df["signed_imb_ratio"] * df["seconds_in_bucket"] / 540
 
     g2 = df.groupby("stock_id", sort=False)
     df["wap_ret_1_roll_mean_6"] = g2["wap_ret_1"].transform(
@@ -110,8 +129,17 @@ def build_features_pd(day: pd.DataFrame) -> pd.DataFrame:
     df["wap_ret_1_roll_std_6"] = g2["wap_ret_1"].transform(
         lambda s: s.rolling(6, min_periods=2).std()
     )
+    df["wap_ret_1_roll_std_12"] = g2["wap_ret_1"].transform(
+        lambda s: s.rolling(12, min_periods=2).std()
+    )
+    df["signed_imb_ratio_roll_mean_6"] = g2["signed_imb_ratio"].transform(
+        lambda s: s.rolling(6, min_periods=1).mean()
+    )
     df["spread_roll_mean_6"] = g2["spread"].transform(
         lambda s: s.rolling(6, min_periods=1).mean()
+    )
+    df["spread_roll_std_6"] = g2["spread"].transform(
+        lambda s: s.rolling(6, min_periods=2).std()
     )
 
     cs = df.groupby("seconds_in_bucket", sort=False)
@@ -125,6 +153,22 @@ def build_features_pd(day: pd.DataFrame) -> pd.DataFrame:
         "wap_ret_1"
     ].transform("count")
     df["wap_ret_1_cs_dm"] = df["wap_ret_1"] - cs["wap_ret_1"].transform("mean")
+
+    # v2 cross-sectional
+    df["signed_imb_cs_rank"] = cs["signed_imb_ratio"].rank(method="average") / cs[
+        "signed_imb_ratio"
+    ].transform("count")
+    df["imb_depth_ratio_cs_z"] = (
+        df["imb_depth_ratio"] - cs["imb_depth_ratio"].transform("mean")
+    ) / (cs["imb_depth_ratio"].transform("std") + EPS)
+    df["wap_mid_diff_cs_z"] = (
+        df["wap_mid_diff"] - cs["wap_mid_diff"].transform("mean")
+    ) / (cs["wap_mid_diff"].transform("std") + EPS)
+    df["size_imb_cs_z"] = (df["size_imb"] - cs["size_imb"].transform("mean")) / (
+        cs["size_imb"].transform("std") + EPS
+    )
+    df["market_wap_ret"] = cs["wap_ret_1"].transform("mean")
+    df["wap_ret_1_cs_std"] = cs["wap_ret_1"].transform("std")
     return df
 
 

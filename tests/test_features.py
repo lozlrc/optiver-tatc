@@ -5,9 +5,7 @@ current bucket, plus other stocks at exactly the same timestamp."""
 import numpy as np
 import polars as pl
 
-from tatc.features import FEATURES, build_features
-
-CS_FEATURES = ["signed_imb_cs_z", "spread_cs_z", "wap_ret_1_cs_rank", "wap_ret_1_cs_dm"]
+from tatc.features import CS_FEATURES, FEATURES, build_features
 
 
 def _feature_matrix(df: pl.DataFrame) -> np.ndarray:
@@ -85,3 +83,63 @@ def test_feature_columns_present_and_numeric(small_df: pl.DataFrame):
     mat = _feature_matrix(out)
     assert mat.shape == (small_df.height, len(FEATURES))
     assert np.isfinite(mat[np.isnan(mat) == False]).all()  # noqa: E712
+
+
+def test_cs_features_are_registered():
+    """Every cross-sectional feature must be in CS_FEATURES so the leakage tests
+    know which columns may move when another stock's book moves. Any name ending
+    in a cross-sectional suffix that slips out of the list is a latent bug."""
+    assert set(CS_FEATURES) <= set(FEATURES)
+    suffixes = ("_cs_z", "_cs_rank", "_cs_std", "_cs_dm")
+    for f in FEATURES:
+        if f.endswith(suffixes) or f == "market_wap_ret":
+            assert f in CS_FEATURES, f
+
+
+def test_cum_wap_ret_zero_at_open(small_df: pl.DataFrame):
+    """cum_wap_ret is the return since the auction open, so it is exactly 0 on
+    the first bucket of every stock-day and uses only the (past) open price."""
+    out = build_features(small_df)
+    opens = out.filter(pl.col("seconds_in_bucket") == 0)
+    np.testing.assert_allclose(opens["cum_wap_ret"].to_numpy(), 0.0, atol=1e-6)
+
+
+def test_near_far_dislocations_follow_null_pattern(small_df: pl.DataFrame):
+    """near/far prices are null before 300s, so the dislocations built off them
+    must be null before 300s and populated once the crossing prices appear."""
+    out = build_features(small_df)
+    pre = out.filter(pl.col("seconds_in_bucket") < 300)
+    post = out.filter(pl.col("seconds_in_bucket") >= 300)
+    for col in ("near_wap_diff", "far_wap_diff"):
+        assert pre[col].is_null().all()
+        assert post[col].is_not_null().all()
+
+
+def test_new_dynamics_are_backward_only(small_df: pl.DataFrame):
+    """Perturbing a stock's book at a late bucket must not move any of the v2
+    within-day dynamics at strictly earlier buckets of that same stock."""
+    dynamics = [
+        "wap_ret_6",
+        "cum_wap_ret",
+        "log_imbalance_size_d1",
+        "signed_imb_ratio_roll_mean_6",
+        "wap_ret_1_roll_std_12",
+        "spread_roll_std_6",
+        "signed_imb_x_time",
+    ]
+    base = build_features(small_df)
+    perturbed_input = small_df.with_columns(
+        pl.when((pl.col("stock_id") == 0) & (pl.col("seconds_in_bucket") == 400))
+        .then(pl.col("wap") * 1.02)
+        .otherwise(pl.col("wap"))
+        .alias("wap")
+    )
+    pert = build_features(perturbed_input)
+    before = (pl.col("stock_id") == 0) & (pl.col("seconds_in_bucket") < 400)
+    b = base.filter(before).sort("row_id")
+    p = pert.filter(before).sort("row_id")
+    np.testing.assert_allclose(
+        b.select(dynamics).to_numpy().astype(np.float64),
+        p.select(dynamics).to_numpy().astype(np.float64),
+        rtol=0, atol=0, equal_nan=True,
+    )

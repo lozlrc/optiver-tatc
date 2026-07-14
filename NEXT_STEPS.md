@@ -4,9 +4,12 @@ Execution roadmap for turning the working pipeline into a submitted, scored,
 resume-ready result. Mechanical account steps live in `KAGGLE_HANDOFF.md`; this
 file is the experiment plan on top of them.
 
-**Current state:** pipeline complete, 15 tests green, leak-free (5 independent
-probes), runs end-to-end on the synthetic replica (plumbing proof only — no real
-data yet). Everything below is gated on getting the real `train.csv`.
+**Current state:** pipeline complete, 19 tests green, leak-free (property probes
+on within-day / across-day / cross-sectional features). Real `train.csv` is
+downloaded and the v2 feature + tuning pass has run: purged CV MAE 6.255 and
+81-day holdout MAE 5.861 (v1 was 6.265 / 5.873; zero-baseline 5.994). Phases 0
+and 2-3 below are largely done offline; the remaining gates are the Kaggle
+late-submissions (Phase 1, 4-5), which are user-driven.
 
 ---
 

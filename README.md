@@ -44,12 +44,17 @@ tests/          leakage, CV, schema, inference-parity, and e2e tests
 
 ## Method
 
-- **Features (27):** auction-imbalance ratios (`imbalance_size/matched_size`,
-  signed and normalized variants), bid-ask spread and WAP/mid dynamics, size
-  imbalance, far/near/reference price spreads, within-stock-day lags and
-  trailing rolling stats, and cross-sectional z-scores/ranks across stocks at
-  the same timestamp. Every feature uses only past-or-current information
-  within its group — enforced by tests, not by convention.
+- **Features (48, v2):** auction-imbalance ratios (`imbalance_size/matched_size`,
+  signed and normalized variants, imbalance-vs-book-depth), bid-ask spread and
+  WAP/mid dynamics, order-book pressure (micro-price dislocation, book position),
+  far/near/reference dislocations vs WAP and mid, within-stock-day lags, returns
+  (1/3/6-bucket and cumulative-since-open) and trailing rolling mean/std of
+  returns, imbalance and spread, plus a cross-sectional block (z-scores, ranks,
+  market return/dispersion) across stocks at the same timestamp — the target is
+  index-relative, so that block carries most of the signal. Every feature uses
+  only past-or-current information within its group, and nothing crosses days —
+  enforced by property tests, not by convention. (v1 was 27 features; v2 adds 21
+  microstructure/dynamics/cross-sectional features.)
 - **Validation:** purged walk-forward CV over `date_id` (expanding train
   window, 3-day embargo, tail validation blocks), plus a final chronological
   holdout mirroring the competition's ~400/81-day split. The holdout is carved
@@ -78,20 +83,34 @@ development and testing — none of the numbers below transfer to the real data.
 
 ## Status
 
-- [x] Pipeline, tests (15 passing), and Kaggle submission template
-- [x] End-to-end run on synthetic data (60 dates x 50 stocks, 165,000 rows):
+- [x] Pipeline, tests (19 passing), and Kaggle submission template
+- [x] Real-data run on the full competition `train.csv` (481 dates x ~200 stocks,
+  5.24M labeled rows). Purged walk-forward CV (4 folds, pre-holdout dates only)
+  and a final chronological 81-day holdout, before vs. after the v2 feature +
+  tuning pass:
 
-  | metric | value |
-  |---|---|
-  | purged CV MAE (4 folds, pre-holdout dates only) | 17.70 +/- 0.88 |
-  | holdout MAE (10 dates) | 18.38 |
-  | zero-prediction baseline | 22.99 |
-  | improvement over baseline | 20.1% |
+  | metric | v1 (27 feat, untuned) | v2 (48 feat, tuned) |
+  |---|---|---|
+  | purged CV MAE | 6.265 +/- 0.240 | 6.255 +/- 0.241 |
+  | holdout MAE (81 dates) | 5.873 | 5.861 |
+  | holdout zero-baseline MAE | 5.994 | 5.994 |
+  | holdout improvement over zero | +2.0% | +2.2% |
 
-  Feature importance is dominated by the signed-imbalance features, i.e. the
-  model recovers exactly the planted signal. These numbers validate the
-  plumbing only; they say nothing about leaderboard performance.
-- [ ] Real-data download + training (blocked on Kaggle credentials,
-  see `KAGGLE_HANDOFF.md`)
+  Honest read: the v2 pass (21 added microstructure / within-day-dynamics /
+  cross-sectional features + a small purged-CV hyperparameter sweep) moved the
+  offline metrics only marginally (CV -0.010, holdout -0.012). The CV folds
+  turned out nearly insensitive to the LightGBM knobs — every config in the
+  sweep landed within ~0.003 CV MAE — so the small gain is mostly from the
+  features, not tuning. The model still captures only a modest edge over the
+  zero-prediction baseline; the ~10% edge the leaderboard leaders reached (1st =
+  5.403, ~top-25% ~5.46, zero-baseline ~5.99) came largely from online learning
+  on `revealed_targets` and heterogeneous ensembles, neither of which this
+  single offline LightGBM uses. The holdout is the tail of the training file,
+  not the private-leaderboard period, so it is a directional offline check, not
+  an LB-equivalent number.
 - [ ] Calibration late-submissions of known public notebooks
 - [ ] First real late submission
+
+Earlier synthetic-only end-to-end numbers (plumbing proof, no bearing on the
+leaderboard) are kept in git history; the "Synthetic data" section above still
+describes that scaffolding.
