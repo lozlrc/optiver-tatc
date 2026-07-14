@@ -46,6 +46,19 @@ def to_xy(df: pl.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     return x, y
 
 
+def load_features(data_dir: Path | str) -> pl.DataFrame:
+    """Load training data, build features on the FULL frame, then drop unlabeled rows.
+
+    The Kaggle inference path computes features over every served row, so training
+    must too: dropping null-target rows before build_features() would punch holes
+    into the lag/rolling/cross-sectional windows and skew train vs. inference
+    features (real train.csv has null targets; the synthetic replica does not).
+    """
+    df = load_train(data_dir, drop_null_target=False)
+    df = build_features(df)
+    return df.filter(pl.col("target").is_not_null() & pl.col("target").is_not_nan())
+
+
 def fit_fold(
     train_df: pl.DataFrame,
     val_df: pl.DataFrame,
@@ -82,8 +95,7 @@ def run(
     params: dict | None = None,
 ) -> dict:
     params = {**DEFAULT_PARAMS, **(params or {})}
-    df = load_train(data_dir)
-    df = build_features(df)
+    df = load_features(data_dir)
     dates = df["date_id"].unique().sort().to_numpy()
     print(f"loaded {df.height:,} rows, {len(dates)} dates, {len(FEATURES)} features")
 
