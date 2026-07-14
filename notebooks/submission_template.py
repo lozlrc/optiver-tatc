@@ -49,6 +49,23 @@ INPUT_COLUMNS = [
     "wap",
 ]
 
+# Training downcasts these to float32 (src/tatc/data.py SCHEMA) but the Kaggle
+# API serves float64 frames. Each served batch is downcast before feature
+# building so inference computes at the same precision as training; otherwise
+# predictions can flip near LightGBM split thresholds.
+FLOAT32_COLUMNS = [
+    "imbalance_size",
+    "reference_price",
+    "matched_size",
+    "far_price",
+    "near_price",
+    "bid_price",
+    "bid_size",
+    "ask_price",
+    "ask_size",
+    "wap",
+]
+
 
 def build_features_pd(day: pd.DataFrame) -> pd.DataFrame:
     """pandas mirror of tatc.features.build_features for a single day of raw rows.
@@ -127,7 +144,10 @@ def main() -> None:
         date_id = int(test["date_id"].iloc[0])
         if date_id != current_date:
             day_cache, current_date = [], date_id
-        day_cache.append(test[[c for c in INPUT_COLUMNS if c in test.columns]].copy())
+        batch = test[[c for c in INPUT_COLUMNS if c in test.columns]].copy()
+        f32 = [c for c in FLOAT32_COLUMNS if c in batch.columns]
+        batch[f32] = batch[f32].astype(np.float32)
+        day_cache.append(batch)
 
         day = pd.concat(day_cache, ignore_index=True)
         feats = build_features_pd(day)
